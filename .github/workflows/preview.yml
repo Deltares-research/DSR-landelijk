@@ -1,0 +1,53 @@
+name: Preview reports
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup R
+        uses: r-lib/actions/setup-r@v2
+
+      - name: Setup Pandoc
+        uses: r-lib/actions/setup-pandoc@v2
+
+      - name: Setup Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Install R packages
+        run: |
+          Rscript -e 'install.packages(c(
+            "dplyr",
+            "tidyr",
+            "readr",
+            "yaml",
+            "glue",
+            "purrr",
+            "quarto"
+          ))'
+
+      - name: Generate reports
+        run: |
+          Rscript scripts/build_reports.R
+
+      - name: Render reports
+        run: |
+          quarto render reports
+
+      - name: Upload preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-preview
+          path: reports
