@@ -20,7 +20,7 @@ ddlparameters <- md$content$aquometadatalijst
 
 # combineer groeplijst met ddlparameters
 
-combitabel <- groeplijst3 %>% 
+combitabel_param <- groeplijst3 %>% 
   select(
     waarneminggroep,
     Omschrijving,
@@ -34,6 +34,7 @@ combitabel <- groeplijst3 %>%
       select(
         parameter_wat_omschrijving,
         grootheid.code,
+        grootheid.omschrijving,
         parameter.code,
         parameter.omschrijving,
         hoedanigheid.code, 
@@ -49,13 +50,46 @@ combitabel <- groeplijst3 %>%
     !is.na(parameter_wat_omschrijving)
   )
 
+
+combitabel_grootheid <- groeplijst3 %>% 
+  select(
+    waarneminggroep,
+    Omschrijving,
+    compartiment.code, 
+    # paromshdh,
+    ChemischeStof,
+    monstercriterium
+  ) %>%
+  left_join(
+    ddlparameters %>% 
+      select(
+        parameter_wat_omschrijving,
+        grootheid.code,
+        grootheid.omschrijving,
+        parameter.code,
+        parameter.omschrijving,
+        hoedanigheid.code, 
+        compartiment.code,
+        eenheid.code
+      ),
+    by = c(
+      Omschrijving = "grootheid.omschrijving",
+      compartiment.code = "compartiment.code"
+    )
+  ) %>% 
+  filter(
+    !is.na(parameter_wat_omschrijving)
+  )
+
+combitabel <- combitabel_param %>% bind_rows(combitabel_grootheid)
+
 # lees lijst met combinaties locaties en parameters in waar nog recent gerapporteerd is
 
 recent_observations <- read_rds("data\\processed\\metadata\\all_latest_observations_wadar.rds")
 recent_parameters <- recent_observations %>% 
   sf::st_drop_geometry() %>%
   select(CODE, PARAMETER_WAT_OMSCHRIJVING) %>% 
-  nest(locaties = CODE,)
+  nest(locaties = CODE)
 
 # combineer gecombineerde lijst met recente waarnemingen
 # resultaat: lijst van parameters en groepen en een listkolom met locaties waarvoor recente waarnemingen zijn.
@@ -101,3 +135,4 @@ combitabel3 <- combitabel2 %>%
   )
 
 saveRDS(combitabel3, "config/content_table.rds")
+
