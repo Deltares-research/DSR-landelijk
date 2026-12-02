@@ -12,6 +12,7 @@ library(shinyAce)
 library(glue)
 library(jsonlite)
 library(readr)
+library(dygraphs)
 source("extra_functions.R")
 
 ## todo
@@ -249,8 +250,12 @@ ui <- fluidPage(
                 
                 tabPanel(
                     "Plot",
-                    plotOutput(
-                        "preview_plot",
+                    # plotOutput(
+                    #     "preview_plot",
+                    #     height = 400
+                    # ),
+                    dygraphOutput(
+                        "preview_plot2",
                         height = 400
                     )
                 ),
@@ -771,17 +776,7 @@ server <- function(input, output, session) {
                         metadata = meta,
                         start_date = Sys.Date() - days,
                         end_date = Sys.Date(),
-                        filters = 
-                            filters <- c(
-                                "compartiment",
-                                "grootheid",
-                                "parameter",
-                                "hoedanigheid",
-                                "eenheid",
-                                "typering",
-                                "groepering",
-                                "procestype"
-                            )
+                        filters = filters
                     )
                     
                     response <- tryCatch(
@@ -871,6 +866,84 @@ server <- function(input, output, session) {
         full_data_available(FALSE)
         
         disable("export_csv")
+        
+    })
+    
+    output$preview_plot2 <- renderDygraph({
+        
+        dat <- display_data()
+        
+        req(dat)
+        
+        dat <- dat %>%
+            filter(
+                numeriekewaarde < 1e9,
+                numeriekewaarde != 99999,
+                trunc(numeriekewaarde) != 9999,
+                trunc(numeriekewaarde) != -1000
+            )
+        
+        # validate(
+        #     need(nrow(dat) > 0, "No observations available")
+        # )
+        
+        req(nrow(dat) > 0)
+        
+        period_start <- min(
+            as_datetime(dat$tijdstip),
+            na.rm = TRUE
+        )
+        
+        period_end <- max(
+            as_datetime(dat$tijdstip),
+            na.rm = TRUE
+        )
+        
+        subtitle_text <- paste(
+            format(period_start, "%Y-%m-%d"),
+            "to",
+            format(period_end, "%Y-%m-%d"),
+            "|",
+            format(nrow(dat), big.mark = ","),
+            "observations"
+        )
+        
+        title_html <- paste0(
+            paste(
+                selected_station(),
+                "<br>",
+                input$parameter
+            ),
+            "<br><span style='font-size: 12px; font-weight: normal;'>",
+            htmltools::htmlEscape(subtitle_text),
+            "</span>"
+        )
+        
+        idx <- lubridate::ymd_hms(
+            dat$tijdstip,
+            tz = "Europe/Amsterdam"
+        )
+        
+        temp <- xts::xts(
+            x = data.frame(
+                numeriekewaarde = as.numeric(dat$numeriekewaarde)
+            ),
+            order.by = idx
+        )
+        
+        dygraphs::dygraph(
+            temp,
+            main = title_html,
+            width = 700,
+            height = 270
+        ) %>%
+            dygraphs::dySeries("numeriekewaarde", label = "value") %>%
+            dygraphs::dyAxis(
+                "y",
+                label = unique(dat$eenheid.code)[1]
+            ) %>%
+            dygraphs::dyRangeSelector() %>%
+            dygraphs::dyOptions(titleHeight = 25)
         
     })
     
