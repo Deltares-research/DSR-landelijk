@@ -877,6 +877,9 @@ server <- function(input, output, session) {
         
         dat <- dat %>%
             filter(
+                as.integer(kwaliteitswaarde.code) < 99 
+            ) %>%
+            filter(
                 numeriekewaarde < 1e9,
                 numeriekewaarde != 99999,
                 trunc(numeriekewaarde) != 9999,
@@ -961,6 +964,9 @@ server <- function(input, output, session) {
         req(dat)
         
         dat <- dat %>%
+            filter(
+                as.integer(kwaliteitswaarde.code) < 99 
+            ) %>%
             filter(
                 numeriekewaarde < 1e9,
                 numeriekewaarde != 99999,
@@ -1063,7 +1069,10 @@ server <- function(input, output, session) {
         dat <- simplify_df(
             display_data(),
             outputFormat = "attributed"
-        )
+        ) %>%
+            filter(
+                as.integer(kwaliteitswaarde.code) < 99 
+            )
         
         dat <- dat[, sapply(dat, function(x) {
             
