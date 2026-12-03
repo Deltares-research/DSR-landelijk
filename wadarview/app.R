@@ -295,6 +295,36 @@ ui <- fluidPage(
                 ),
                 
                 tabPanel(
+                    
+                    "Python code",
+                    
+                    br(),
+                    
+                    actionButton(
+                        "copy_python_script",
+                        "Copy code"
+                    ),
+                    
+                    downloadButton(
+                        "download_python_script",
+                        "Save Python script"
+                    ),
+                    
+                    br(),
+                    br(),
+                    
+                    aceEditor(
+                        "python_code",
+                        mode = "python",
+                        theme = "github",
+                        readOnly = TRUE,
+                        height = "500px",
+                        value = ""
+                    )
+                    
+                ),
+                
+                tabPanel(
                     "Metadata",
                     tableOutput("metadata_table")
                 )
@@ -873,32 +903,58 @@ server <- function(input, output, session) {
         
         dat <- display_data()
         
-        req(dat)
+        req(
+            !is.null(dat),
+            is.data.frame(dat),
+            nrow(dat) > 0
+        )
         
-        dat <- dat %>%
-            filter(
-                as.integer(kwaliteitswaarde.code) < 99 
-            ) %>%
-            filter(
+        dat <- dat |>
+            dplyr::filter(
+                suppressWarnings(
+                    as.integer(kwaliteitswaarde.code)
+                ) < 99,
                 numeriekewaarde < 1e9,
                 numeriekewaarde != 99999,
                 trunc(numeriekewaarde) != 9999,
                 trunc(numeriekewaarde) != -1000
+            ) |>
+            dplyr::mutate(
+                tijdstip_plot = lubridate::ymd_hms(
+                    tijdstip,
+                    tz = "Europe/Amsterdam"
+                ),
+                
+                bemonsteringshoogte = dplyr::coalesce(
+                    as.character(bemonsteringshoogte),
+                    "Unknown"
+                ),
+                
+                referentievlak = dplyr::coalesce(
+                    as.character(referentievlak),
+                    "Unknown"
+                ),
+                
+                sampling_level = paste(
+                    bemonsteringshoogte,
+                    referentievlak,
+                    sep = " | "
+                )
+            ) |>
+            dplyr::filter(
+                !is.na(tijdstip_plot),
+                !is.na(numeriekewaarde)
             )
-        
-        # validate(
-        #     need(nrow(dat) > 0, "No observations available")
-        # )
         
         req(nrow(dat) > 0)
         
         period_start <- min(
-            as_datetime(dat$tijdstip),
+            dat$tijdstip_plot,
             na.rm = TRUE
         )
         
         period_end <- max(
-            as_datetime(dat$tijdstip),
+            dat$tijdstip_plot,
             na.rm = TRUE
         )
         
@@ -907,48 +963,146 @@ server <- function(input, output, session) {
             "to",
             format(period_end, "%Y-%m-%d"),
             "|",
-            format(nrow(dat), big.mark = ","),
+            format(
+                nrow(dat),
+                big.mark = ","
+            ),
             "observations"
         )
         
         title_html <- paste0(
-            paste(
-                selected_station(),
-                "<br>",
+            htmltools::htmlEscape(
+                selected_station()
+            ),
+            "<br>",
+            htmltools::htmlEscape(
                 input$parameter
             ),
-            "<br><span style='font-size: 12px; font-weight: normal;'>",
-            htmltools::htmlEscape(subtitle_text),
+            "<br><span style='font-size:12px; font-weight:normal;'>",
+            htmltools::htmlEscape(
+                subtitle_text
+            ),
             "</span>"
         )
         
-        idx <- lubridate::ymd_hms(
-            dat$tijdstip,
-            tz = "Europe/Amsterdam"
+        n_sampling_levels <- dplyr::n_distinct(
+            dat$sampling_level
         )
         
-        temp <- xts::xts(
-            x = data.frame(
-                numeriekewaarde = as.numeric(dat$numeriekewaarde)
-            ),
-            order.by = idx
-        )
-        
-        dygraphs::dygraph(
-            temp,
-            main = title_html,
-            width = 700,
-            height = 270
-        ) %>%
-            dygraphs::dySeries("numeriekewaarde", label = "value") %>%
-            dygraphs::dyAxis(
-                "y",
-                label = unique(dat$eenheid.code)[1]
-            ) %>%
-            dygraphs::dyRangeSelector() %>%
-            dygraphs::dyOptions(titleHeight = 25)
-        
-    })
+        if (n_sampling_levels > 1) {
+            
+            # Maak voor iedere combinatie van bemonsteringshoogte en
+            # referentievlak een afzonderlijke kolom.
+            plot_data <- dat |>
+                dplyr::group_by(
+                    tijdstip_plot,
+                    sampling_level
+                ) |>
+                dplyr::summarise(
+                    numeriekewaarde = mean(
+                        numeriekewaarde,
+                        na.rm = TRUE
+                    ),
+                    .groups = "drop"
+                ) |>
+                tidyr::pivot_wider(
+                    names_from = sampling_level,
+                    values_from = numeriekewaarde
+                ) |>
+                dplyr::arrange(
+                    tijdstip_plot
+                )
+            
+            temp <- xts::xts(
+                x = as.data.frame(
+                    plot_data |>
+                        dplyr::select(
+                            -tijdstip_plot
+                        )
+                ),
+                order.by = plot_data$tijdstip_plot
+            )
+            
+            graph <- dygraphs::dygraph(
+                temp,
+                main = title_html,
+                width = 700,
+                height = 300
+            )
+            
+            # Voeg iedere kolom als afzonderlijke lijn toe.
+            for (series_name in colnames(temp)) {
+                
+                graph <- graph |>
+                    dygraphs::dySeries(
+                        series_name,
+                        label = series_name
+                    )
+            }
+            
+            graph |>
+                dygraphs::dyLegend(
+                    show = "always",
+                    width = 300
+                ) |>
+                dygraphs::dyAxis(
+                    "y",
+                    label = unique(
+                        dat$eenheid.code
+                    )[1]
+                ) |>
+                dygraphs::dyRangeSelector() |>
+                dygraphs::dyOptions(
+                    titleHeight = 25
+                )
+            
+        } else {
+            
+            # Eén combinatie: één lijn zonder overbodige groepslegenda.
+            plot_data <- dat |>
+                dplyr::group_by(
+                    tijdstip_plot
+                ) |>
+                dplyr::summarise(
+                    value = mean(
+                        numeriekewaarde,
+                        na.rm = TRUE
+                    ),
+                    .groups = "drop"
+                ) |>
+                dplyr::arrange(
+                    tijdstip_plot
+                )
+            
+            temp <- xts::xts(
+                x = plot_data$value,
+                order.by = plot_data$tijdstip_plot
+            )
+            
+            colnames(temp) <- "value"
+            
+            dygraphs::dygraph(
+                temp,
+                main = title_html,
+                width = 700,
+                height = 300
+            ) |>
+                dygraphs::dySeries(
+                    "value",
+                    label = "Value"
+                ) |>
+                dygraphs::dyAxis(
+                    "y",
+                    label = unique(
+                        dat$eenheid.code
+                    )[1]
+                ) |>
+                dygraphs::dyRangeSelector() |>
+                dygraphs::dyOptions(
+                    titleHeight = 25
+                )
+        }
+    }) 
     
     # Preview plot ---------------------------------------------------------------
     
@@ -1072,7 +1226,7 @@ server <- function(input, output, session) {
         ) %>%
             filter(
                 as.integer(kwaliteitswaarde.code) < 99 
-            )
+            ) 
         
         dat <- dat[, sapply(dat, function(x) {
             
@@ -1202,78 +1356,202 @@ data <- obs$content
 
     })
 
-observe({
+    python_code_text <- reactive({
+        
+        req(
+            input$parameter,
+            selected_station()
+        )
+        
+        glue::glue(
+            '
+    # Install once:
+    # pip install rws-ddlpy
     
-    if (
-        is.null(input$parameter) ||
-        input$parameter == "" ||
-        is.null(selected_station())
-    ) {
-        return()
-    }
+    import datetime as dt
+    import ddlpy
     
-    txt <- tryCatch(
-        download_code_text(),
-        error = function(e) NULL
+    catalogue = ddlpy.locations()
+    
+    meta = catalogue.loc[
+        (catalogue.index.astype(str) == "{selected_station()}")
+        & (
+            catalogue["Parameter_Wat_Omschrijving"].astype(str)
+            == "{input$parameter}"
+        )
+    ]
+    
+    if meta.empty:
+        raise ValueError("No matching series found.")
+    
+    data = ddlpy.measurements(
+        location=meta.iloc[0],
+        start_date=dt.datetime(1990, 1, 1),
+        end_date=dt.datetime.now()
     )
     
-    if (
-        is.null(txt) ||
-        length(txt) == 0
-    ) {
-        return()
-    }
-    
-    # diagnostics
-    # print("Updating Ace")
-    # print(class(txt))
-    # print(length(txt))
-    # print(txt)
-    
-    updateAceEditor(
-        session,
-        "download_code",
-        value = as.character(txt)
+    data.to_csv(
+        "{selected_station()}_observations.csv",
+        index=False
     )
-    
-})
+    '
+        )
+    })    
+    observeEvent(input$python_copy_status, {
+        
+        if (identical(input$python_copy_status, "success")) {
+            
+            showNotification(
+                "Python code copied to clipboard.",
+                type = "message",
+                duration = 3
+            )
+            
+        } else {
+            
+            showNotification(
+                "Copying failed. You can use the Download Python script button instead.",
+                type = "warning",
+                duration = 5
+            )
+        }
+    })
 
-observeEvent(input$copy_code, {
-    
-    runjs(
-        sprintf(
-            "navigator.clipboard.writeText(%s);",
-            jsonlite::toJSON(
-                download_code_text(),
-                auto_unbox = TRUE
+    observe({
+        
+        if (
+            is.null(input$parameter) ||
+            input$parameter == "" ||
+            is.null(selected_station())
+        ) {
+            return()
+        }
+        
+        txt <- tryCatch(
+            download_code_text(),
+            error = function(e) NULL
+        )
+        
+        if (
+            is.null(txt) ||
+            length(txt) == 0
+        ) {
+            return()
+        }
+        
+        # diagnostics
+        # print("Updating Ace")
+        # print(class(txt))
+        # print(length(txt))
+        # print(txt)
+        
+        updateAceEditor(
+            session,
+            "download_code",
+            value = as.character(txt)
+        )
+        
+    })
+
+    observe({
+        
+        if (
+            is.null(input$parameter) ||
+            is.null(selected_station())
+        ) {
+            
+            updateAceEditor(
+                session,
+                "python_code",
+                value = ""
+            )
+            
+            return()
+        }
+        
+        updateAceEditor(
+            session,
+            "python_code",
+            value = python_code_text()
+        )
+    })
+
+    observeEvent(input$copy_code, {
+        
+        runjs(
+            sprintf(
+                "navigator.clipboard.writeText(%s);",
+                jsonlite::toJSON(
+                    download_code_text(),
+                    auto_unbox = TRUE
+                )
             )
         )
+        
+    })
+    
+    observeEvent(input$copy_python_code, {
+        
+        clipr::write_clip(
+            python_code_text()
+        )
+        
+        showNotification(
+            "Python code copied to clipboard.",
+            type = "message",
+            duration = 3
+        )
+    })
+    
+    output$download_r_script <- downloadHandler(
+        
+        filename = function() {
+            
+            paste0(
+                selected_station(),
+                "_download.R"
+            )
+            
+        },
+        
+        content = function(file) {
+            
+            writeLines(
+                download_code_text(),
+                file
+            )
+            
+        }
+        
+    )
+
+    output$download_python_script <- downloadHandler(
+        
+        filename = function() {
+            
+            req(selected_station())
+            
+            station_safe <- gsub(
+                "[^A-Za-z0-9_-]",
+                "_",
+                selected_station()
+            )
+            
+            paste0(
+                station_safe,
+                "_ddlpy_download.py"
+            )
+        },
+        
+        content = function(file) {
+            
+            writeLines(
+                python_code_text(),
+                con = file
+            )
+        }
     )
     
-})
-
-output$download_r_script <- downloadHandler(
-    
-    filename = function() {
-        
-        paste0(
-            selected_station(),
-            "_download.R"
-        )
-        
-    },
-    
-    content = function(file) {
-        
-        writeLines(
-            download_code_text(),
-            file
-        )
-        
-    }
-    
-)
-
     output$download_warning <- renderUI({
         
         req(display_data())
