@@ -104,7 +104,6 @@ Waarnemingssoorten waterkwaliteit
 
 ## Renderen qmd files
 
-
-De rapportages worden opgebouwd via Github actions, and 
+De rapportages worden opgebouwd via Github actions.
 
 

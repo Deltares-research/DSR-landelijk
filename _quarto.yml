@@ -1,5 +1,39 @@
 project:
-  title: "digitalesysteemrapportages"
+  type: website
+  output-dir: docs
+  render:
+    - index.qmd
+    - reports/**/*.qmd
+
+website:
+  title: "Digitale Systeemrapportages"
+
+  sidebar:
+    style: docked
+    contents:
+      - text: "Home"
+        href: index.qmd
+
+      - section: "Markermeer"
+        contents:
+          - text: "Overzicht"
+            href: reports/markermeer/index.qmd
+          - text: "Waterkwaliteit"
+            href: reports/markermeer/waterkwaliteit.qmd
+          - text: "Vogels"
+            href: reports/markermeer/vogels.qmd
+
+      - section: "Bergsche Maas"
+        contents:
+          - text: "Overzicht"
+            href: reports/bergsche-maas/index.qmd
+          - text: "Waterkwaliteit"
+            href: reports/bergsche-maas/waterkwaliteit.qmd
+          - text: "Vogels"
+            href: reports/bergsche-maas/vogels.qmd
+
+format:
+  html:
+    toc: true
 
 editor: source
-
