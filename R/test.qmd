@@ -1,0 +1,31 @@
+---
+title: "Test: images from the DSR MinIO bucket"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+  # pdf: default   # uncomment to also test PDF output
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+source(here::here("R/minio_helpers.R"))
+s3 <- connect_dsr()
+```
+
+
+```{r}
+#| label: fig-kaart
+#| fig-cap: "Meetlocaties"
+#| out-width: "80%"
+knitr::include_graphics(img_from_dsr("plots/LOWESS/Markermeer/Markermeer_As_ugl_nf_CONCTTE_OW_lowess.png"))
+```
+
+
+![testplot (inline)](`r img_from_dsr("plots/LOWESS/Markermeer/Markermeer_As_ugl_nf_CONCTTE_OW_lowess.png")`){#fig-inline width=100%}

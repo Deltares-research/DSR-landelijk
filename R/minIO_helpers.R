@@ -108,3 +108,24 @@ read_from_dsr <- function(key, s3_client = s3, bucket = "dsr", ...) {
     stop("Kan extensie .", ext, " niet automatisch inlezen.")
   }
 }
+
+# 5. Afbeelding ophalen voor gebruik in Quarto (lokaal gecachet)
+img_from_dsr <- function(key, s3_client = s3, bucket = "dsr",
+                         cache_dir = "_dsr_cache", check_update = FALSE) {
+  dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
+  path <- file.path(cache_dir, gsub("/", "__", key))
+
+  # Al lokaal aanwezig en niet controleren op wijzigingen -> direct terug
+  if (file.exists(path) && !check_update) return(path)
+
+  if (file.exists(path) && check_update) {
+    remote_time <- s3_client$head_object(Bucket = bucket, Key = key)$LastModified
+    if (file.mtime(path) >= remote_time) return(path)
+  }
+
+  obj <- s3_client$get_object(Bucket = bucket, Key = key)
+  writeBin(obj$Body, path)
+  if (!is.null(obj$LastModified)) Sys.setFileTime(path, obj$LastModified)
+
+  path
+}
