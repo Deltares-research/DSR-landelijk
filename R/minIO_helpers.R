@@ -48,8 +48,26 @@ list_dsr <- function(prefix = "", s3_client = s3, bucket = "dsr") {
     stringsAsFactors = FALSE
   )
 }
+# 3. Submappen direct onder een prefix
+list_dirs_dsr <- function(prefix = "", s3_client = s3, bucket = "dsr") {
+  if (nzchar(prefix) && !endsWith(prefix, "/")) prefix <- paste0(prefix, "/")
+  dirs <- character()
+  token <- NULL
 
-# 3. Uploaden: .csv, .rds, .parquet, .qs2, ggplots of lokale bestanden
+  repeat {
+    args <- list(Bucket = bucket, Prefix = prefix, Delimiter = "/")
+    if (!is.null(token)) args$ContinuationToken <- token
+    res <- do.call(s3_client$list_objects_v2, args)
+
+    dirs <- c(dirs, vapply(res$CommonPrefixes, function(x) x$Prefix, character(1)))
+    if (!isTRUE(res$IsTruncated)) break
+    token <- res$NextContinuationToken
+  }
+  dirs
+}
+
+
+# 4. Uploaden: .csv, .rds, .parquet, .qs2, ggplots of lokale bestanden
 upload_to_dsr <- function(x, key, s3_client = s3, bucket = "dsr", ...) {
   ext <- tolower(tools::file_ext(key))
 
@@ -85,7 +103,7 @@ upload_to_dsr <- function(x, key, s3_client = s3, bucket = "dsr", ...) {
   invisible(res)
 }
 
-# 4. Inlezen: .csv, .rds, .parquet of .qs2 direct weer in R laden
+# 5. Inlezen: .csv, .rds, .parquet of .qs2 direct weer in R laden
 read_from_dsr <- function(key, s3_client = s3, bucket = "dsr", ...) {
   ext <- tolower(tools::file_ext(key))
   obj <- s3_client$get_object(Bucket = bucket, Key = key)
@@ -109,23 +127,62 @@ read_from_dsr <- function(key, s3_client = s3, bucket = "dsr", ...) {
   }
 }
 
-# 5. Afbeelding ophalen voor gebruik in Quarto (lokaal gecachet)
-img_from_dsr <- function(key, s3_client = s3, bucket = "dsr",
-                         cache_dir = "_dsr_cache", check_update = FALSE) {
-  dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
-  path <- file.path(cache_dir, gsub("/", "__", key))
-
-  # Al lokaal aanwezig en niet controleren op wijzigingen -> direct terug
-  if (file.exists(path) && !check_update) return(path)
-
-  if (file.exists(path) && check_update) {
-    remote_time <- s3_client$head_object(Bucket = bucket, Key = key)$LastModified
-    if (file.mtime(path) >= remote_time) return(path)
+# 6. Afbeelding ophalen voor gebruik in Quarto (lokaal gecachet)
+img_from_dsr <- function(
+  key,
+  s3_client = s3,
+  bucket = "dsr",
+  cache_dir = "_dsr_cache",
+  check_update = FALSE
+) {
+  # Hulpje: is dit een bruikbare tijdstempel?
+  is_valid_time <- function(x) {
+    inherits(x, "POSIXct") && length(x) == 1 && !is.na(x)
   }
 
-  obj <- s3_client$get_object(Bucket = bucket, Key = key)
-  writeBin(obj$Body, path)
-  if (!is.null(obj$LastModified)) Sys.setFileTime(path, obj$LastModified)
+  # Cache altijd naast het .qmd-bestand (of in de werkmap buiten Quarto)
+  doc_dir <- if (!is.null(knitr::current_input())) {
+    dirname(knitr::current_input(dir = TRUE))
+  } else {
+    getwd()
+  }
 
-  path
+  abs_cache <- file.path(doc_dir, cache_dir)
+  dir.create(abs_cache, showWarnings = FALSE, recursive = TRUE)
+
+  fname <- gsub("/", "__", key)
+  abs_path <- file.path(abs_cache, fname)
+  rel_path <- file.path(cache_dir, fname) # pad voor pandoc, relatief aan .qmd
+
+  # Bepalen of downloaden nodig is
+  needs_download <- !file.exists(abs_path) || file.size(abs_path) == 0
+
+  if (!needs_download && check_update) {
+    remote_time <- tryCatch(
+      s3_client$head_object(Bucket = bucket, Key = key)$LastModified,
+      error = function(e) NULL
+    )
+    if (is_valid_time(remote_time)) {
+      needs_download <- file.mtime(abs_path) < remote_time
+    }
+  }
+
+  # Downloaden en tijdstempel overnemen
+  if (needs_download) {
+    obj <- s3_client$get_object(Bucket = bucket, Key = key)
+    writeBin(obj$Body, abs_path)
+
+    remote_time <- obj$LastModified
+    if (!is_valid_time(remote_time)) {
+      remote_time <- tryCatch(
+        s3_client$head_object(Bucket = bucket, Key = key)$LastModified,
+        error = function(e) NULL
+      )
+    }
+    if (is_valid_time(remote_time)) {
+      try(Sys.setFileTime(abs_path, remote_time), silent = TRUE)
+    }
+  }
+
+  rel_path
 }

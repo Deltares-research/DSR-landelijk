@@ -24,8 +24,15 @@ s3 <- connect_dsr()
 #| label: fig-kaart
 #| fig-cap: "Meetlocaties"
 #| out-width: "80%"
-knitr::include_graphics(img_from_dsr("plots/LOWESS/Markermeer/Markermeer_As_ugl_nf_CONCTTE_OW_lowess.png"))
+knitr::include_graphics(img_from_dsr("plots/LOWESS/Markermeer/Markermeer_GELDHD_mSm_20oC_GELDHD_OW_lowess.png"))
 ```
 
 
 ![testplot (inline)](`r img_from_dsr("plots/LOWESS/Markermeer/Markermeer_As_ugl_nf_CONCTTE_OW_lowess.png")`){#fig-inline width=100%}
+
+
+![testplot2 (inline)](`r img_from_dsr("plots/LOWESS/Markermeer/Markermeer_Cu_ugl_nf_CONCTTE_OW_lowess.png")`){#fig-inline width=100%}
+
+![testplot3 (inline)](`r img_from_dsr("plots/LOWESS/Markermeer/Markermeer_Flu_ugl_NVT_CONCTTE_OW_lowess.png")`){#fig-inline width=100%}
+
+![testplot3 (inline)](`r img_from_dsr("plots/LOWESS/Markermeer/Markermeer_T_oC_NVT_T_OW_lowess.png")`){#fig-inline width=100%}
