@@ -53,7 +53,10 @@ library(yaml)
 
 source("R/minIO_helpers.R")
 source("R/slugify.R")
-source("R/build_report_chapters.R")
+source("R/build_index_qmd.R")
+source("R/build_report.R")
+source("R/build_waterkwaliteit_chapter.R")
+source("R/build_sovon_vogels_chapters.R")
 source("R/get_plot.R")
 source("R/render_parameter.R")
 
@@ -77,6 +80,8 @@ cfg <- read_yaml(
 koppeling_meetpunten_rijkswateren <- read_delim("config/koppeling_meetpunten_rijkswateren.csv", 
                                                 delim = ";", escape_double = FALSE, trim_ws = TRUE)
 
+sovon_koppeling_rijkswateren = read_rds("data/koppelingen/sovon_rw_koppeling.rds")
+
 watersysteem_parameters <- readRDS("config/watersysteem_parameters.rds")
 
 # voor een hoofdstuk in een watersysteem
@@ -97,6 +102,14 @@ cfg <- read_yaml(
 
 build_report(
   watersysteem = "Markermeer",
+  cfg = cfg,
+  metadata = combitabel3,
+  koppeling_meetpunten_rijkswateren = koppeling_meetpunten_rijkswateren,
+  sovon_koppeling_rijkswateren = sovon_koppeling_rijkswateren
+)
+
+build_report(
+  watersysteem = "Bergsche Maas",
   cfg = cfg,
   metadata = combitabel3,
   koppeling_meetpunten_rijkswateren = koppeling_meetpunten_rijkswateren,

@@ -1,22 +1,18 @@
 
 require(tidyverse)
 require(stringr)
-require(fuzzyjoin)
 
 koppeling_meetpunten_rijkswateren <- read_delim("config/koppeling_meetpunten_rijkswateren.csv", 
                                                 delim = ";", escape_double = FALSE, trim_ws = TRUE)
 
 url_sovon = "data\\raw\\SOVON\\koppeling_gebieden.csv"
+
 sovon_koppeling <- read_csv2(url_sovon, col_types = "cccc") %>%
   mutate(website = str_replace(website, "gebieden", "gebied")) %>%
   mutate(url = paste(website, gebiedscode, sep = "/"))
 
-joined <- sovon_koppeling %>%
-  fuzzyjoin::stringdist_right_join(
-    koppeling_meetpunten_rijkswateren %>% distinct(watersysteem_id), 
-    by = c(gebied = "watersysteem_id"))
 
-
+# mapping Rijkswater - SOVON gebied
 
 mapping = c(
   `Afgedamde Maas` = "",
@@ -26,26 +22,28 @@ mapping = c(
     `Bathse Spuikanaal` = "",
     `Beneden Merwede` = "",
     `Bergsche Maas` = "",
-    `Boven-Rijn` = "",
+    `Boven-Rijn` = "Rijntakken",
     `Brabantse Biesbosch` = "",
     `Haringvliet` = "Haringvliet",
     `Havens, kreken en killen bij Gors d’n Anwas, ter hoogte van Woudrichem` = "",
     `Buiten-IJ` = "",
-    `Buitenhaven van IJmuiden` = "",
+    `Buitenhaven van IJmuiden` = "Noordzeekustzone",
     `Calandkanaal` = "",
     `Bijlandsch Kanaal` = "",
-    Lek = "",
+    Lek = "Rijntakken",
     `Dordtsche Kil` = "",
-    `Eems, Dollard` = "",
+    `Eems, Dollard` = "Waddenzee",
     Eemskanaal = "",
     Lekkanaal = "",
-    Maas = "",
+    Maas = "Gestuwde Maas",
+    Maas = "Maasland Den Bosch-Oss",
+    Maas = "Midden-Limburgse Maasplassen",
     `Maas-Waalkanaal` = "",
-    Nederrijn = "",
-    Grevelingenmeer = "",
+    Nederrijn = "Rijntakken",
+    Grevelingenmeer = "Grevelingen",
     `Hollandsch Diep` = "Hollands Diep",
     `Hollandsche IJssel` = "",
-    IJssel = "",
+    IJssel = "Westelijk IJsseldal, Wapernveld - Terwolde",
     IJsselmeer = "IJsselmeer",
     Julianakanaal = "",
     `Nieuwe Maas` = "",
@@ -56,15 +54,15 @@ mapping = c(
     `Lateraal kanaal` = "",
     Noord = "",
     Noordervaart = "",
-    Noordzee = "",
+    Noordzee = "Noordzeekustzone",
     Noordzeekanaal = "",
     Oosterschelde = "Oosterschelde",
     `Oude Maas` = "",
     `Pannerdensch Kanaal` = "",
     `Prinses Margrietkanaal` = "",
-    Randmeren = "",
+    Randmeren = "Veluwerandmeren",
     Reevediep = "",
-    `Schelde-Rijnverbinding` = "",
+    `Schelde-Rijnverbinding` = "Zoommeer",
     Markermeer = "Markermeer & IJmeer",
     Markkanaal = "",
     Maximakanaal = "",
@@ -78,10 +76,21 @@ mapping = c(
     `Van Starkenborghkanaal` = "",
     `Veerse Meer` = "Veerse Meer",
     `Voedingskanalen van de Zuid-Willemsvaart` = "",
-    `Volkerak-Zoommeer` = "",
+    `Volkerak-Zoommeer` = "Zoommeer",
+    `Volkerak-Zoommeer` = "Krammer-Volkerak",
     `Vuile Gat` = "",
-    Waal = "",
+    Waal = "Rijntakken",
     Waddenzee = "Waddenzee",
-    `Zwarte Water` = "",
+    `Zwarte Water` = "Zwarte Meer",
     `Zwolle-IJsselkanaal` = ""
 )
+
+sovon_mapping <- data.frame(
+  Rijkswater = names(mapping),
+  sovongebied = unname(mapping)
+)
+
+sovon_koppeling_rijkswateren <- sovon_koppeling %>% 
+  right_join(sovon_mapping, by = c(gebied = "sovongebied"))
+
+write_rds(sovon_koppeling_rijkswateren, "data/raw/sovon/sovon_rw_koppeling.csv")

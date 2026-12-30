@@ -1,4 +1,4 @@
-render_parameter <- function(row) {
+render_wq_parameter <- function(row) {
   
   content <- row$content[[1]]
   
@@ -43,7 +43,9 @@ render_parameter <- function(row) {
           "![",
           caption,
           "](",
+          "`r img_from_dsr('",
           plot_url,
+          "')`",
           ")"
         ),
         

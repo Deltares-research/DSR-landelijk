@@ -12,10 +12,14 @@ get_plot_key <- function(
   paste0(
     "plots",
     "/",
-    slugify(subtype),
+    # slugify(subtype),
+    subtype,
     "/",
-    slugify(watersysteem),
+    watersysteem,
+    # slugify(watersysteem),
     "/",
+    watersysteem,
+    "_",
     parameter,
     "_",
     slugify_units(eenheid),
@@ -26,9 +30,8 @@ get_plot_key <- function(
     "_",
     compartiment,
     "_",
-    subtype,
+    tolower(subtype),
     ".png"
   )
   
 }
-ñ
